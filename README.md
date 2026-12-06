@@ -5,7 +5,7 @@ Fork 自 [ravizhan/xiyou_crack](https://github.com/ravizhan/xiyou_crack)，在�
 ## 安装
 
 1. 浏览器装 [Tampermonkey](https://www.tampermonkey.net/)（或 Violentmonkey）
-2. 到 [Releases](https://github.com/chen20090405-dotcom/-New-xiyou_crack/releases) 下载 `xiyou_monkey.user.js`，用 Tampermonkey 打开安装
+2. 点这里安装：[xiyou_monkey.user.js v2.0](https://github.com/chen20090405-dotcom/-New-xiyou_crack/releases/latest/download/xiyou_monkey.user.js)（Tampermonkey 会弹安装页；也可以在 [Releases](https://github.com/chen20090405-dotcom/-New-xiyou_crack/releases) 里手动下载）
 3. 打开 https://student.xiyouyingyu.com/ ，装好后浏览器控制台会打印 `[西柚] v2.0 已加载`
 
 ## 功能
