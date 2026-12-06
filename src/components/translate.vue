@@ -28,11 +28,12 @@
 </template>
 
 <script>
+import {ElNotification} from "element-plus";
+
 export default {
   data() {
     return {
-      answerDialogVisible: false,
-      answer: "暂无参考答案"
+      answerDialogVisible: false
     }
   },
   mounted() {
@@ -40,9 +41,11 @@ export default {
   computed: {
     answer() {
       const data = sessionStorage.getItem("translate_answers")
-      if (data) {
-        return JSON.parse(data).join("\n")
-      } else {
+      if (!data || data === "undefined" || data === "null") return "暂无参考答案"
+      try {
+        const list = JSON.parse(data)
+        return Array.isArray(list) && list.length ? list.join("\n") : "暂无参考答案"
+      } catch (e) {
         return "暂无参考答案"
       }
     }
@@ -53,8 +56,21 @@ export default {
       const normalizeText = (text) => text.replace(/\s+/g, " ").trim();
 
       const raw = sessionStorage.getItem("translate_answers");
-      if (!raw) return;
-      const data = JSON.parse(raw);
+      if (!raw || raw === "undefined" || raw === "null") {
+        ElNotification({title: "提示", message: "还没有抓到答案，请从作业列表重新进入本页", type: "warning"});
+        return;
+      }
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        ElNotification({title: "提示", message: "答案数据损坏，请重新进入本页", type: "warning"});
+        return;
+      }
+      if (!Array.isArray(data) || data.length === 0) {
+        ElNotification({title: "提示", message: "答案为空，请重新进入本页", type: "warning"});
+        return;
+      }
 
       for (const correctAnswer of data) {
         const visibleQuestion = Array.from(document.querySelectorAll(".word-list"))

@@ -21,6 +21,13 @@
     >
       启用
     </el-button>
+
+    <span style="text-align: center;margin-top: 10px">低于阈值先问是否重做</span>
+    <el-switch
+      v-model="retryAsk"
+      style="margin-top: 5px"
+      @change="saveRetryAsk"
+    />
     <el-dialog
       v-model="modifyDialogVisible"
       title="设置"
@@ -53,7 +60,7 @@
         >
           <div>修改后最低分数百分比</div>
           <el-input-number
-            v-model="max"
+            v-model="min"
             :precision="1"
             :step="0.1"
             :max="1"
@@ -68,7 +75,7 @@
             修改后最高分数百分比
           </div>
           <el-input-number
-            v-model="min"
+            v-model="max"
             :precision="1"
             :step="0.1"
             :max="1"
@@ -102,6 +109,7 @@
 
 <script>
 import {ElNotification} from "element-plus";
+import {isRetryPromptEnabled, setRetryPromptEnabled} from "../scripts/retry.js";
 
 export default {
   data() {
@@ -111,10 +119,16 @@ export default {
       score: 60,
       min: 0.7,
       max: 0.8,
+      retryAsk: true,
     }
   },
   computed: {
-    answer () { return localStorage.getItem(window.location.hash.split("&")[0].split("id=")[1]) }
+    answer () {
+      const matched = (location.hash || "").match(/[?&#]id=([^&]*)/)
+      const key = matched ? decodeURIComponent(matched[1]) : null
+      const value = key ? localStorage.getItem(key) : null
+      return value || "暂无参考答案（请从作业列表重新进入本页）"
+    }
   },
   mounted() {
     if (localStorage.getItem("auto_modify_limit") !== null) {
@@ -126,29 +140,42 @@ export default {
     if (localStorage.getItem("modify_switch") == null) {
       localStorage.setItem("modify_switch","false")
     }
-    if (localStorage.getItem("modify_switch") === "true") {
-      document.getElementById("btn2").innerText = "禁用"
-    } else {
-      document.getElementById("btn2").innerText = "启用"
+    const btn2 = document.getElementById("btn2")
+    if (btn2) {
+      btn2.innerText = localStorage.getItem("modify_switch") === "true" ? "禁用" : "启用"
     }
+    this.retryAsk = isRetryPromptEnabled()
   },
   methods: {
+    saveRetryAsk: function (value) {
+      setRetryPromptEnabled(value)
+      ElNotification({
+        title: "Success",
+        duration: 2000,
+        message: value ? "低分询问已开启" : "低分询问已关闭",
+        type: "success",
+      })
+    },
     switch_mute: function () {
       const dom = document.querySelector("#app > div > div.paper-detail-container > div.content > div > div > div.substance > div > video");
-      dom.muted = dom.muted === false;
-      if (document.getElementById("btn1").innerText === "开启") {
-        document.getElementById("btn1").innerText = "关闭"
-      } else {
-        document.getElementById("btn1").innerText = "开启"
+      if (!dom) {
+        ElNotification({title: "提示", message: "当前页找不到视频元素", type: "warning"});
+        return;
+      }
+      dom.muted = !dom.muted;
+      const btn1 = document.getElementById("btn1")
+      if (btn1) {
+        btn1.innerText = dom.muted ? "开启" : "关闭"
       }
     },
     switch_modify: function () {
-      if (document.getElementById("btn2").innerText === "启用") {
-        document.getElementById("btn2").innerText = "禁用"
+      const btn2 = document.getElementById("btn2")
+      if (btn2 && btn2.innerText === "启用") {
+        btn2.innerText = "禁用"
         this.modifyDialogVisible = true
         localStorage.setItem("modify_switch","true")
       } else {
-        document.getElementById("btn2").innerText = "启用"
+        if (btn2) btn2.innerText = "启用"
         localStorage.setItem("modify_switch","false")
         ElNotification({
           title: "Success",

@@ -8,6 +8,13 @@
     >
       启用
     </el-button>
+    <div class="notice_row">
+      <span style="color: black">每题完成提示分数</span>
+      <el-switch
+        v-model="notice"
+        @change="saveNotice"
+      />
+    </div>
     <el-dialog
       v-model="modifyDialogVisible"
       title="设置"
@@ -42,7 +49,7 @@
             修改后最低分数百分比
           </div>
           <el-input-number
-            v-model="max"
+            v-model="min"
             :precision="1"
             :step="0.1"
             :max="1"
@@ -57,7 +64,7 @@
             修改后最高分数百分比
           </div>
           <el-input-number
-            v-model="min"
+            v-model="max"
             :precision="1"
             :step="0.1"
             :max="1"
@@ -78,6 +85,7 @@
 
 <script>
 import {ElNotification} from "element-plus";
+import {isScoreNoticeEnabled, setScoreNoticeEnabled} from "../scripts/score-notice.js";
 
 export default {
   data() {
@@ -86,6 +94,7 @@ export default {
       score: 60,
       min: 0.7,
       max: 0.8,
+      notice: true,
     }
   },
   mounted() {
@@ -98,20 +107,30 @@ export default {
     if (localStorage.getItem("modify_switch") == null) {
       localStorage.setItem("modify_switch", "false")
     }
-    if (localStorage.getItem("modify_switch") === "true") {
-      document.getElementById("btn2").innerText = "禁用"
-    } else {
-      document.getElementById("btn2").innerText = "启用"
+    const btn2 = document.getElementById("btn2")
+    if (btn2) {
+      btn2.innerText = localStorage.getItem("modify_switch") === "true" ? "禁用" : "启用"
     }
+    this.notice = isScoreNoticeEnabled()
   },
   methods: {
+    saveNotice: function (value) {
+      setScoreNoticeEnabled(value)
+      ElNotification({
+        title: "Success",
+        duration: 2000,
+        message: value ? "分数提示已开启" : "分数提示已关闭",
+        type: "success",
+      })
+    },
     switch_modify: function () {
-      if (document.getElementById("btn2").innerText === "启用") {
-        document.getElementById("btn2").innerText = "禁用"
+      const btn2 = document.getElementById("btn2")
+      if (btn2 && btn2.innerText === "启用") {
+        btn2.innerText = "禁用"
         this.modifyDialogVisible = true
         localStorage.setItem("modify_switch", "true")
       } else {
-        document.getElementById("btn2").innerText = "启用"
+        if (btn2) btn2.innerText = "启用"
         localStorage.setItem("modify_switch", "false")
         ElNotification({
           title: "Success",
@@ -149,5 +168,14 @@ export default {
 
 .tip-text {
   padding-bottom: 15px;
+}
+
+.notice_row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0 6px;
 }
 </style>

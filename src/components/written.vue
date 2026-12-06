@@ -30,7 +30,10 @@ export default {
   },
   computed: {
     answer() {
-      return localStorage.getItem(window.location.hash.split("&")[0].split("id=")[1])
+      const matched = (location.hash || "").match(/[?&#]id=([^&]*)/)
+      const key = matched ? decodeURIComponent(matched[1]) : null
+      const value = key ? localStorage.getItem(key) : null
+      return value || "暂无参考答案（请从作业列表重新进入本页）"
     }
   }
 }
