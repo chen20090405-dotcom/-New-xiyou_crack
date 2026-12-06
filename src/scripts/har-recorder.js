@@ -68,7 +68,11 @@ export class HARRecorder {
       };
     }
 
+    // 只保留最近 300 条，避免长时间上课内存越吃越多
     this.entries.push(entry);
+    if (this.entries.length > 300) {
+      this.entries.shift();
+    }
   }
 
   formatHeaders(headers) {
@@ -133,12 +137,14 @@ export class HARRecorder {
   }
 }
 
-// 创建全局实例并自动开始记录
+// 创建全局实例：默认不记录（排查问题时可手动 startHAR()）
 export const harRecorder = new HARRecorder();
-harRecorder.startRecording();
-console.log("HAR recording started automatically. Use downloadHAR() in console to stop and download.");
 
 // 暴露全局函数
-window.downloadHAR = function() {
+window.startHAR = function () {
+  harRecorder.startRecording();
+  console.log("HAR 记录已开启（只记 app 接口的文本响应，最多 300 条）");
+};
+window.downloadHAR = function () {
   harRecorder.downloadHAR();
 };
