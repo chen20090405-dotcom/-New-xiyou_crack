@@ -1,36 +1,64 @@
-import {createApp} from "vue";
-import ElementPlus from "element-plus";
+import {mountPanel} from "./mount.js";
 import translate from "../components/translate.vue";
 
 export function parse_answer_for_chooseTranslate(dict) {
-  const answers = []
-  for (let index = 0; index < dict.data.length; index++) {
-    const answer = dict["data"][index]["titleType"]["optionsTypeList"]
-    for (let i = 0; i < 4; i++) {
-      if (answer[i]["answer"] === true) {
-        answers.push(answer[i]["text"])
+  const answers = [];
+  const list = (dict && dict["data"]) || [];
+  for (const item of list) {
+    const options = ((item["titleType"] || {})["optionsTypeList"]) || [];
+    for (const option of options) {
+      if (option && option["answer"] === true && option["text"] != null) {
+        answers.push(option["text"]);
       }
     }
   }
-  sessionStorage.setItem("translate_answers", JSON.stringify(answers))
+  if (answers.length > 0) {
+    sessionStorage.setItem("translate_answers", JSON.stringify(answers));
+  }
 }
 
+// 收集到的答案先存着，页面渲染完成后再从 DOM 兜底补齐
+let pendingTextbook = null;
+let runTimer = null;
+
 export function parse_answer_for_chooseTranslateV2(dict) {
+  const extractData = extractTextbookFromData(dict);
+  if (!extractData) return; // 这条响应里没有课文数据，别动已有答案
+
+  pendingTextbook = extractData;
+  if (runTimer) clearTimeout(runTimer);
+  const run = () => {
+    // 原版把赋值写在 setTimeout 里，却同步执行 setItem，结果永远存 "undefined"，
+    // 还会把前面算好的正确答案覆盖掉
+    try {
+      const answers = extractWordLists(pendingTextbook);
+      if (Array.isArray(answers) && answers.length > 0) {
+        sessionStorage.setItem("translate_answers", JSON.stringify(answers));
+      }
+    } catch (e) {
+      // DOM 还没就绪，留给下一次调用
+    }
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", run, {once: true});
+  } else {
+    setTimeout(run, 1000);
+  }
+}
+
+/**
+ * 路由进入选项题页面时补算一次（原版只有请求触发，刷新页面就没了）
+ */
+export function refresh_translate_answers() {
+  if (!pendingTextbook) return;
   try {
-    const extractData = extractTextbookFromData(dict)
-    let answers;
-    if (extractData === null) {
-      throw new Error("未找到课文数据")
+    const answers = extractWordLists(pendingTextbook);
+    if (Array.isArray(answers) && answers.length > 0) {
+      sessionStorage.setItem("translate_answers", JSON.stringify(answers));
     }
-    // 当文档加载完成后执行
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => {answers = extractWordLists(extractData)});
-    } else {
-      // 如果文档已经加载完成，直接执行
-      setTimeout(() => {answers = extractWordLists(extractData)}, 1000); // 延迟1秒执行，确保所有元素都已渲染
-    }
-    sessionStorage.setItem("translate_answers", JSON.stringify(answers))
-  } catch (e) {}
+  } catch (e) {
+    // 忽略
+  }
 }
 
 // author: @awaxiaoyu
@@ -46,8 +74,11 @@ function extractTextbookFromData(data) {
       );
 
       if (hasTextbook) {
-        console.log(`发现课文数据数组: ${path || 'root'}, 长度: ${obj.length}`);
-        result = extractAndOutput(obj);
+        const candidate = extractAndOutput(obj);
+        // 多篇课文时保留内容最全的那一组，原版会被后一个覆盖
+        if (candidate && (!result || candidate.length > result.length)) {
+          result = candidate;
+        }
       }
     } else if (typeof obj === 'object' && obj !== null) {
       for (const [key, value] of Object.entries(obj)) {
@@ -81,36 +112,26 @@ function extractAndOutput(textbookArray) {
 
   if (extracted.length > 0) {
     // 在控制台输出数组
-    console.log('=== 课文数据提取完成 ===');
-    console.log('提取结果数组:', extracted);
-    console.log('数组长度:', extracted.length);
     return extracted;
   }
 }
 
 // author: @awaxiaoyu
 function extractWordLists(textbookData) {
-  console.log('开始提取单词列表...');
 
-  // 使用XPath定位到指定路径的父元素: /html/body/div[1]/div/div[2]/div[2]/div/div/div[2]
-  const xpath = '/html/body/div[1]/div/div[2]/div[2]/div/div/div[2]';
-  const result = document.evaluate(xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
-  const parentElement = result.singleNodeValue;
-
-  if (!parentElement) {
-    console.error(`未找到指定XPath路径的父元素: ${xpath}`);
+  // 原版用绝对 XPath，DOM 一改就全废；改成从所有 .word-list 的公共父节点找
+  const anyWordList = document.querySelector('div[class*="word-list"]');
+  if (!anyWordList) {
     return;
   }
+  const parentElement = anyWordList.parentElement || document;
 
   // 在父元素下获取所有类名包含word-list的div元素(忽略data-v属性)
   const wordLists = parentElement.querySelectorAll('div[class*="word-list"]');
 
   if (wordLists.length === 0) {
-    console.log('在指定路径下未找到类名包含word-list的div元素');
     return;
   }
-
-  console.log(`找到 ${wordLists.length} 个类名包含word-list的div元素`);
 
   // 存储索引结果
   const indexedResults = [];
@@ -144,8 +165,6 @@ function extractWordLists(textbookData) {
           element: option
         });
       });
-    } else {
-      console.error(`div.word-list[${listIndex}] 中未找到类名为bottom的元素`);
     }
 
     indexedResults.push(listItem);
@@ -169,11 +188,7 @@ function extractWordLists(textbookData) {
             });
           }
         });
-      } else {
-        console.error(`textbookData[${listIndex}].textBookParaphrase不存在`);
       }
-    } else {
-      console.error(`word-list[${listIndex}] 没有对应的textbookData项`);
     }
   });
 
@@ -188,14 +203,5 @@ function extractWordLists(textbookData) {
 }
 
 export function show_setting_for_translate() {
-  setTimeout(() => {
-    createApp(translate).use(ElementPlus).mount(
-      (() => {
-        const app = document.createElement("div");
-        app.setAttribute("style", "text-align: center")
-        document.querySelector("#app > div > div.left-menu").appendChild(app)
-        return app;
-      })(),
-    );
-  }, 2000)
+  mountPanel(translate, "#app > div > div.left-menu", "translate", {delay: 800});
 }
