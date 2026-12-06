@@ -1,7 +1,7 @@
 {
   "name": "xiyou_monkey",
   "private": true,
-  "version": "0.0.9",
+  "version": "2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

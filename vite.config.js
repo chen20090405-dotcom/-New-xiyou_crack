@@ -13,8 +13,8 @@ export default defineConfig({
         namespace: "ravizhan/xiyou_crack",
         name: "西柚英语辅助脚本",
         author: "Ravi & awaxiaoyu",
-        version: "0.0.9",
-        description: "一键修改分数，一键获取答案，VIP破解。",
+        version: "2.0",
+        description: "一键修改分数，一键获取答案，VIP破解。2.0 版：只劫持必要接口，媒体请求零开销；每题分数提示；试卷页低分先问是否重做（可开关）。",
         match: [
           "https://student.xiyouyingyu.com/*",
         ],
