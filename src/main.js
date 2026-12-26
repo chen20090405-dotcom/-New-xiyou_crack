@@ -158,15 +158,57 @@ function watchedPath(url) {
 const originOpen = XMLHttpRequest.prototype.open;
 const oldSend = XMLHttpRequest.prototype.send;
 
+/* ------------------------------------------------------------------
+ * 评测引擎的 HTTP 兜底通道
+ * 先声引擎的 WebSocket 一旦出错/断开，SDK 会把 protocol 切成 2，
+ * 改用 XHR POST 到 *.ssapi.cn 提交音频（postEval），返回的仍是同款评分 JSON。
+ * 2.0 只在 WebSocket 上拦改分，走这条路时分数就「改不动」了，这里补上。
+ * ------------------------------------------------------------------ */
+const ENGINE_HOST_RE = /(?:^|\.)ssapi\.cn$/i;
+
+function isEngineRequest(url) {
+  try {
+    const u = new URL(url, location.href);
+    return ENGINE_HOST_RE.test(u.hostname);
+  } catch (e) {
+    return false;
+  }
+}
+
+function hookEngineResponseText(xhr) {
+  const desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "responseText");
+  if (!desc || !desc.get) return;
+  try {
+    Object.defineProperty(xhr, "responseText", {
+      configurable: true,
+      get() {
+        // 非文本 responseType 时照常抛错，行为与原生一致
+        const text = desc.get.call(this);
+        if (typeof text !== "string" || text.indexOf('"overall"') === -1) return text;
+        try {
+          return rewriteScoreMessage(text, {onScore: handleScoreForRetry, source: "xhr"});
+        } catch (e) {
+          console.warn("[西柚] XHR 改分异常", e);
+          return text;
+        }
+      },
+    });
+  } catch (e) {
+    // 极少数浏览器不允许覆盖，忽略
+  }
+}
+
 XMLHttpRequest.prototype.open = function (method, url) {
   const path = watchedPath(url);
 
   // 不关心的请求：原样放行，后面所有逻辑都不执行
   if (!path && !harRecorder.isRecording) {
     this._xy = null;
+    if (isEngineRequest(url)) hookEngineResponseText(this);
     return originOpen.apply(this, arguments);
   }
 
+  if (isEngineRequest(url)) hookEngineResponseText(this);
   this._xy = {path, method, url, headers: {}};
 
   if (!this.__xyHeaderHooked) {
@@ -409,9 +451,9 @@ const originSocket = unsafeWindow.WebSocket;
  * 试卷答题页没有「重做」按钮，重做是页面内部自动跑的，
  * 所以只能在评分消息到达、但页面还没处理它的这一瞬间同步拦截。
  * ------------------------------------------------------------------ */
-function handleScoreForRetry(finalScore, oldScore, holder) {
+function handleScoreForRetry(finalScore, oldScore, meta) {
   try {
-    const rank = Number(holder && holder.result && holder.result.rank);
+    const rank = Number(meta && meta.rank);
     if (!Number.isFinite(rank) || rank <= 0) return false;      // 不是单题评测消息
     if (localStorage.getItem("retry_prompt_switch") === "false") return false;
 
